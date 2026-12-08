@@ -5,7 +5,34 @@ sensors:
     Mash_out: "28-00000bbbbbbb"
     RIMS_Kettle: "28-00000ccccccc"
     Controller_Enclosure: "28-00000ddddddd" # enclosure air / SSR heatsink probe; replace with its actual ID
-  max31856_cs_pin: 5   # board pin identifier used by digitalio (e.g. D5) — change if you use CE0/CE1 or another GPIO
+  nau7802:
+    i2c_address: 0x2A
+    active_channels: 1
+    gain: 1
+    channel: 1
+    calibration: INTERNAL
+    calibration_settle_s: 0.5
+    read_timeout_s: 2.0
+    # The CedarGrove library's sample-rate default is used (no rate setter in the current API).
+    # Bridge: E+ -> 20 kΩ -> A+ -> thermistor -> E-. A- is the midpoint of two 10 kΩ resistors.
+    r_fixed_ohms: 20000.0
+    r0_ohms: 100000.0
+    t0_kelvin: 298.15
+    beta: 3950.0
+    full_scale: 8388608.0
+    min_voltage_ratio: 0.01
+    max_voltage_ratio: 0.99
+    min_temperature_c: -20.0
+    max_temperature_c: 150.0
+    # Optional: enter measured resistance and temperature for BOTH points to enable
+    # a two-point fit. Leave all values null to use the beta model above.
+    two_point_calibration:
+      point_1:
+        resistance_ohms: null
+        temperature_c: null
+      point_2:
+        resistance_ohms: null
+        temperature_c: null
 
 control:
   default_target: "Mash_tun"

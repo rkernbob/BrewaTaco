@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, Signal
 
 from heater import HeaterController
 from pid_controller import PID
-from sensors import MAX31856Sensor, OneWireSensor
+from sensors import NAU7802Sensor, OneWireSensor
 
 
 class DataSignals(QObject):
@@ -24,10 +24,13 @@ class Controller:
         self.sensors = {}
         for name, device_id in self.cfg["sensors"]["one_wire_ids"].items():
             self.sensors[name] = OneWireSensor(name, device_id=device_id, simulate=simulate)
-        self.sensors["Boil_kettle"] = MAX31856Sensor(
+        nau_cfg = self.cfg["sensors"]["nau7802"]
+        self.sensors["Boil_kettle"] = NAU7802Sensor(
             "Boil_kettle",
-            cs_pin=self.cfg["sensors"]["max31856_cs_pin"],
+            config=nau_cfg,
             simulate=simulate,
+            simulation_min_c=nau_cfg.get("simulation_min_c", 20.0),
+            simulation_max_c=nau_cfg.get("simulation_max_c", 105.0),
         )
 
         sample_interval = float(self.cfg["logging"]["sample_interval_s"])
@@ -119,16 +122,24 @@ class Controller:
                 for name, sensor in self.sensors.items():
                     try:
                         value = sensor.read()
-                    except Exception:
+                    except Exception as error:
                         value = None
+                        if hasattr(sensor, "error"):
+                            sensor.error = f"Sensor {name} read failed: {error}"
                     self.data[name].append((timestamp, value))
                 latest = {
                     name: self.data[name][-1] if self.data[name] else (timestamp, None)
                     for name in self.data
                 }
+                sensor_errors = {
+                    name: sensor.error
+                    for name, sensor in self.sensors.items()
+                    if getattr(sensor, "error", None)
+                }
             payload = {
                 "timestamp": timestamp,
                 "latest": latest,
+                "sensor_errors": sensor_errors,
                 "heater_duty": self.heater._duty,
                 "heater_enabled": self.heater._enabled,
                 "output_mode": self.output_mode,

@@ -2,7 +2,6 @@ PySide6
 pyqtgraph
 w1thermsensor
 adafruit-blinka
-adafruit-circuitpython-max31856
+cedargrove-nau7802
 RPi.GPIO
-spidev
 pyyaml
