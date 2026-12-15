@@ -34,6 +34,11 @@ QLabel#temperature {
     font-weight: 800;
 }
 
+QLabel#monitorValue {
+    font-size: 19px;
+    font-weight: 800;
+}
+
 QLabel#pageTitle {
     font-size: 24px;
     font-weight: 800;
@@ -448,6 +453,37 @@ class MainWindow(QtWidgets.QMainWindow):
         controls_layout.addLayout(output_group, 1)
         root_layout.addWidget(controls)
 
+        heater_monitor = QtWidgets.QFrame()
+        heater_monitor.setObjectName("panel")
+        monitor_layout = QtWidgets.QGridLayout(heater_monitor)
+        monitor_layout.setContentsMargins(12, 8, 12, 8)
+        monitor_layout.setHorizontalSpacing(18)
+        monitor_layout.setVerticalSpacing(6)
+        monitor_title = QtWidgets.QLabel("Heater monitor")
+        monitor_title.setObjectName("eyebrow")
+        monitor_layout.addWidget(monitor_title, 0, 0, 1, 3)
+
+        self.heater_monitor_labels = {}
+        monitor_fields = (
+            ("Duty command", "duty"),
+            ("Mode", "mode"),
+            ("Output enabled", "enabled"),
+            (f"GPIO {controller.heater.gpio_pin} readback", "readback"),
+            ("Transitions", "transitions"),
+            ("Since last transition", "transition_age"),
+        )
+        for index, (title, key) in enumerate(monitor_fields):
+            cell = QtWidgets.QVBoxLayout()
+            label = QtWidgets.QLabel(title)
+            label.setObjectName("muted")
+            value = QtWidgets.QLabel("—")
+            value.setObjectName("monitorValue")
+            cell.addWidget(label)
+            cell.addWidget(value)
+            self.heater_monitor_labels[key] = value
+            monitor_layout.addLayout(cell, 1 + index // 3, index % 3)
+        root_layout.addWidget(heater_monitor)
+
         self.safety_label = QtWidgets.QLabel("Safety status: waiting for sensor data")
         self.safety_label.setObjectName("muted")
         self.safety_label.setWordWrap(True)
@@ -529,6 +565,31 @@ class MainWindow(QtWidgets.QMainWindow):
         self.duty_bar.setValue(duty)
         mode = payload.get("output_mode", "auto")
         self._sync_mode_buttons(mode)
+        commanded_duty = float(payload.get("heater_duty", 0.0) or 0.0)
+        self.heater_monitor_labels["duty"].setText(f"{commanded_duty:.4f}%")
+        self.heater_monitor_labels["mode"].setText(str(mode).upper())
+        self.heater_monitor_labels["enabled"].setText(
+            "Enabled" if payload.get("heater_enabled") else "Disabled"
+        )
+        readback = payload.get("heater_gpio_readback")
+        readback_error = payload.get("heater_gpio_readback_error")
+        if readback_error:
+            readback_text = "Unavailable"
+        elif readback is None:
+            readback_text = "Unavailable"
+        elif payload.get("heater_simulated"):
+            readback_text = f"Simulated {'HIGH' if readback else 'LOW'}"
+        else:
+            readback_text = "HIGH" if readback else "LOW"
+        self.heater_monitor_labels["readback"].setText(readback_text)
+        self.heater_monitor_labels["readback"].setToolTip(readback_error or "")
+        self.heater_monitor_labels["transitions"].setText(
+            str(payload.get("heater_transition_count", 0))
+        )
+        transition_age = payload.get("heater_last_transition_age_s")
+        self.heater_monitor_labels["transition_age"].setText(
+            "Never" if transition_age is None else f"{float(transition_age):.1f} s ago"
+        )
 
         rims_entry = latest.get("RIMS_Kettle")
         rims_value = rims_entry[1] if rims_entry else None

@@ -136,15 +136,15 @@ class Controller:
                     for name, sensor in self.sensors.items()
                     if getattr(sensor, "error", None)
                 }
+            heater_status = self.heater.monitor_status()
             payload = {
                 "timestamp": timestamp,
                 "latest": latest,
                 "sensor_errors": sensor_errors,
-                "heater_duty": self.heater._duty,
-                "heater_enabled": self.heater._enabled,
                 "output_mode": self.output_mode,
                 "pid_setpoint": self.pid.setpoint,
                 "target_sensor": self.target_sensor_name,
+                **heater_status,
             }
             self.signals.data_updated.emit(payload)
             time.sleep(self._sample_interval)
