@@ -89,6 +89,7 @@ class NAU7802Sensor:
         self.max_temperature_c = float(config.get("max_temperature_c", 150.0))
         self.simulation_min_c = float(simulation_min_c)
         self.simulation_max_c = float(simulation_max_c)
+        self.raw_adc = None
 
         if self.r_fixed <= 0 or self.r0 <= 0 or self.t0 <= 0 or self.beta <= 0:
             raise ValueError("NAU7802 thermistor constants must be positive.")
@@ -168,18 +169,28 @@ class NAU7802Sensor:
             time.sleep(min(0.01, max(0.0, deadline - time.monotonic())))
 
         raw = float(self._nau.read())
+        self.raw_adc = raw
         if not math.isfinite(raw):
             raise ValueError("NAU7802 returned a non-finite ADC reading.")
-        # Accommodate unsigned 24-bit values while preserving signed readings.
-        if raw >= self.full_scale:
-            raw -= 2.0 * self.full_scale
-        if raw < -self.full_scale or raw >= self.full_scale:
-            raise ValueError(f"NAU7802 ADC reading {raw:g} is outside the signed 24-bit range.")
+        # CedarGrove driver v2.1.4 returns twice the signed 24-bit ADC count.
+        signed_count = raw / 2.0
+        if signed_count < -self.full_scale or signed_count >= self.full_scale:
+            raise ValueError(
+                f"NAU7802 ADC reading {signed_count:g} is outside the signed 24-bit range."
+            )
 
-        # A- is the midpoint of the two 10 kΩ divider resistors. The ADC reads
-        # (A+ - A-), so restore the midpoint offset to recover A+ / excitation.
-        differential_fraction = raw / self.full_scale
-        voltage_ratio = 0.5 + differential_fraction
+        # Convert the ADC count to volts, then restore the half-excitation
+        # reference at A- to calculate the divider ratio.
+        adc_reference_v = float(self.config["adc_reference_voltage_v"])
+        excitation_v = float(self.config["excitation_voltage_v"])
+        gain = float(self.config.get("gain", 1))
+        if adc_reference_v <= 0 or excitation_v <= 0 or gain <= 0:
+            raise ValueError("NAU7802 reference voltage, excitation voltage, and gain must be positive.")
+
+        differential_v = (
+            signed_count / self.full_scale * adc_reference_v / (2.0 * gain)
+        )
+        voltage_ratio = 0.5 + differential_v / excitation_v
         if not self.min_ratio < voltage_ratio < self.max_ratio:
             raise ValueError(
                 f"NAU7802 divider ratio {voltage_ratio:.5f} is outside the configured "

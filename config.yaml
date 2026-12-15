@@ -1,10 +1,10 @@
 # Replace each example one-wire ID with the ID printed by your Raspberry Pi.
 sensors:
   one_wire_ids:
-    Mash_tun: "28-00000aaaaaaa"
-    Mash_out: "28-00000bbbbbbb"
-    RIMS_Kettle: "28-00000ccccccc"
-    Controller_Enclosure: "28-00000ddddddd" # enclosure air / SSR heatsink probe; replace with its actual ID
+    Mash_tun: "00000003dabb"
+    Mash_out: "00000003be6f"
+    RIMS_Kettle: "0000007926e2"
+    Controller_Enclosure: "00000f05a5af" # enclosure air / SSR heatsink probe; replace with its actual ID
   nau7802:
     i2c_address: 0x2A
     active_channels: 1
@@ -24,6 +24,8 @@ sensors:
     max_voltage_ratio: 0.99
     min_temperature_c: -20.0
     max_temperature_c: 150.0
+    adc_reference_voltage_v: 2.90
+    excitation_voltage_v: 2.97
     # Optional: enter measured resistance and temperature for BOTH points to enable
     # a two-point fit. Leave all values null to use the beta model above.
     two_point_calibration:
@@ -50,7 +52,7 @@ safety:
   sensor_timeout_s: 10.0
 
 heater:
-  gpio_pin: 17   # BCM pin controlling SSR (change if necessary)
+  gpio_pin: 18   # BCM pin controlling SSR (change if necessary)
 
 # UI color bands only: verify warning/critical temperatures against probe placement,
 # enclosure design, SSR and nearby component ratings. These do not replace safety
