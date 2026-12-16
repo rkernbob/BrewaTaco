@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Signal
 
 from heater import HeaterController
 from pid_controller import PID
+from rims_control import AdaptiveRIMSCutoff
 from sensors import NAU7802Sensor, OneWireSensor
 
 
@@ -72,6 +73,21 @@ class Controller:
         self.RIMS_MAX = float(safety_cfg["RIMS_MAX_C"])
         self.RIMS_HYST = float(safety_cfg["RIMS_HYSTERESIS_C"])
         self.sensor_timeout = float(safety_cfg.get("sensor_timeout_s", 10.0))
+        rims_delta_cfg = control_cfg.get("rims_delta_control", {})
+        self.rims_delta_cutoff = None
+        if rims_delta_cfg.get("enabled", False):
+            self.rims_delta_cutoff = AdaptiveRIMSCutoff(
+                near_target_delta_c=rims_delta_cfg["near_target_delta_c"],
+                cold_mash_delta_c=rims_delta_cfg["cold_mash_delta_c"],
+                full_warmup_error_c=rims_delta_cfg["full_warmup_error_c"],
+                hysteresis_c=rims_delta_cfg["hysteresis_c"],
+            )
+        self._rims_delta_status = {
+            "rims_delta_control_active": False,
+            "rims_delta_cutoff_c": None,
+            "rims_delta_limited": False,
+        }
+        self._rims_delta_status_lock = threading.Lock()
 
         # Manual output selections are honored only while sensor and RIMS
         # interlocks are healthy. The normal mode remains PID/automatic.
@@ -137,6 +153,8 @@ class Controller:
                     if getattr(sensor, "error", None)
                 }
             heater_status = self.heater.monitor_status()
+            with self._rims_delta_status_lock:
+                rims_delta_status = dict(self._rims_delta_status)
             payload = {
                 "timestamp": timestamp,
                 "latest": latest,
@@ -144,6 +162,7 @@ class Controller:
                 "output_mode": self.output_mode,
                 "pid_setpoint": self.pid.setpoint,
                 "target_sensor": self.target_sensor_name,
+                **rims_delta_status,
                 **heater_status,
             }
             self.signals.data_updated.emit(payload)
@@ -161,6 +180,11 @@ class Controller:
 
             now = time.time()
             mode = self.output_mode
+            adaptive_rims_active = (
+                self.rims_delta_cutoff is not None
+                and mode == "auto"
+                and self.target_sensor_name == "Mash_tun"
+            )
             # Unrelated display probes may be unavailable without stopping
             # heater control. RIMS remains a mandatory over-temperature
             # interlock; AUTO also requires its selected target probe.
@@ -177,6 +201,36 @@ class Controller:
 
             rims_entry = latest.get("RIMS_Kettle")
             rims_temp = rims_entry[1] if rims_entry and rims_entry[0] is not None else None
+            adaptive_rims_limited = False
+            adaptive_rims_cutoff = None
+            if adaptive_rims_active and sensor_ok and rims_temp is not None:
+                mash_entry = latest.get("Mash_tun")
+                mash_temp = mash_entry[1] if mash_entry else None
+                try:
+                    setpoint = float(self.pid.setpoint)
+                except (TypeError, ValueError):
+                    setpoint = None
+                if mash_temp is not None and setpoint is not None:
+                    adaptive_rims_cutoff, adaptive_rims_limited = (
+                        self.rims_delta_cutoff.update(
+                            mash_temp,
+                            rims_temp,
+                            setpoint,
+                            self.RIMS_MAX,
+                        )
+                    )
+            elif self.rims_delta_cutoff is not None:
+                self.rims_delta_cutoff.reset()
+
+            with self._rims_delta_status_lock:
+                self._rims_delta_status = {
+                    "rims_delta_control_active": (
+                        adaptive_rims_active and sensor_ok and adaptive_rims_cutoff is not None
+                    ),
+                    "rims_delta_cutoff_c": adaptive_rims_cutoff,
+                    "rims_delta_limited": adaptive_rims_limited,
+                }
+
             if rims_temp is not None:
                 if rims_temp >= self.RIMS_MAX:
                     self.heater.enable(False)
@@ -193,6 +247,9 @@ class Controller:
                 self.heater.set_duty(0.0)
             elif mode == "full":
                 self.heater.set_duty(100.0)
+            elif adaptive_rims_limited:
+                self.pid.reset()
+                self.heater.set_duty(0.0)
             else:
                 measurement = None
                 if isinstance(self.target_sensor_name, str):

@@ -45,6 +45,15 @@ control:
     Ki: 0.5
     Kd: 20.0
     integrator_limit: 500.0
+  # Optional soft RIMS temperature ceiling while AUTO targets Mash_tun.
+  # Tune these values for your setup before enabling; the safety RIMS_MAX_C
+  # cutoff below remains independent and active in every output mode.
+  rims_delta_control:
+    enabled: false
+    near_target_delta_c: 5.0
+    cold_mash_delta_c: 15.0
+    full_warmup_error_c: 10.0
+    hysteresis_c: 1.0
 
 safety:
   RIMS_MAX_C: 95.0

@@ -598,6 +598,14 @@ class MainWindow(QtWidgets.QMainWindow):
         elif rims_value is not None and float(rims_value) >= self.controller.RIMS_MAX:
             text = f"SAFETY CUTOFF: RIMS at {float(rims_value):.1f} °C; heater disabled until it cools below the reset threshold."
             color = "#ff827b"
+        elif payload.get("rims_delta_limited"):
+            cutoff = payload.get("rims_delta_cutoff_c")
+            text = f"Adaptive RIMS limit: heating paused at {float(cutoff):.1f} °C until the kettle cools."
+            color = "#f1bd61"
+        elif payload.get("rims_delta_control_active"):
+            cutoff = payload.get("rims_delta_cutoff_c")
+            text = f"Adaptive RIMS limit: {float(cutoff):.1f} °C · PID automatic control"
+            color = "#74d5ad"
         elif mode == "full":
             text = "Manual 100% output selected. Sensor watchdog and RIMS over-temperature cutoff remain active."
             color = "#f1bd61"

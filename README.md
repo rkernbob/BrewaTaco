@@ -10,6 +10,7 @@ BrewaTaco is a Python temperature-monitoring and mash-control application design
 - Displays sensor readings, connection status, heater mode, and a live temperature plot.
 - Supports automatic PID control and manual heater-off/full modes.
 - Applies a sensor watchdog and RIMS over-temperature cutoff with hysteresis.
+- Optionally limits the RIMS-to-mash temperature difference during automatic mash control.
 - Offers simulation mode for exercising the application without sensor hardware.
 
 ## Requirements
@@ -76,12 +77,23 @@ Key intervals in `config.yaml`:
 - `control.control_interval_s`: interval for PID recalculation and heater duty updates.
 - `logging.sample_interval_s`: sensor polling and GUI refresh interval.
 
+The optional `control.rims_delta_control` soft limit is disabled by default. To
+try it, tune `near_target_delta_c`, `cold_mash_delta_c`,
+`full_warmup_error_c`, and `hysteresis_c` for the installed sensors and flow,
+then set `enabled: true`. It applies only when AUTO targets `Mash_tun`: the
+allowed RIMS-to-mash delta interpolates linearly from the near-target value to
+the cold-mash value as mash error grows. The GUI reports the active kettle
+cutoff and when heating is paused by this limit. The independent
+`safety.RIMS_MAX_C` cutoff remains active in every output mode; this feature
+does not replace hardware thermal protection or supervised calibration.
+
 ## Project files
 
 - `run.py` — application entry point (`--config` selects a configuration file; `--simulate` enables simulation).
 - `config.yaml` — sensor IDs, NAU7802 bridge/calibration settings, control parameters, safety limits, and display thresholds.
 - `gui.py` — dashboard and temperature plots.
 - `controller.py` — sensor polling, PID control, and safety interlocks.
+- `rims_control.py` — optional interpolated RIMS temperature cutoff.
 - `sensors.py` — DS18B20 and NAU7802 sensor interfaces.
 - `pid_controller.py` — PID implementation.
 - `heater.py` — time-proportional heater output control.
